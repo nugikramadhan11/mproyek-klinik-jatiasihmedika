@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Users, UserCheck, ShieldCheck, UserPlus, HeartPulse, PieChart as PieIcon, BarChart3, ArrowRight, Sparkles } from 'lucide-react';
+import { Users, UserCheck, ShieldCheck, UserPlus, HeartPulse, PieChart as PieIcon, BarChart3, ArrowRight, Sparkles, CalendarDays } from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement } from 'chart.js';
 import { Bar, Pie, Doughnut } from 'react-chartjs-2';
 import { realtime } from '../utils/realtime';
@@ -7,13 +7,55 @@ import { tindakanCategoryByOption } from './TindakanSelector';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement);
 
+const getCurrentPeriodValue = (period, date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  if (period === 'month') return `${year}-${month}`;
+  if (period === 'year') return String(year);
+  return `${year}-${month}-${day}`;
+};
+
+const getDateRange = (period, value) => {
+  if (period === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [year, month, day] = value.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    if (date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day) {
+      return { start_date: value, end_date: value };
+    }
+  }
+
+  if (period === 'month' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)) {
+    const [year, month] = value.split('-').map(Number);
+    const lastDay = new Date(year, month, 0).getDate();
+    return {
+      start_date: `${value}-01`,
+      end_date: `${value}-${String(lastDay).padStart(2, '0')}`
+    };
+  }
+
+  if (period === 'year' && /^\d{4}$/.test(value)) {
+    return { start_date: `${value}-01-01`, end_date: `${value}-12-31` };
+  }
+
+  return null;
+};
+
 export default function Dashboard({ setActiveTab }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [filterPeriod, setFilterPeriod] = useState('day');
+  const [filterValue, setFilterValue] = useState(() => getCurrentPeriodValue('day'));
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = async (period, value) => {
+    const dateRange = getDateRange(period, value);
+    if (!dateRange) return;
+
     try {
-      const res = await fetch('/api/rekapitulasi');
+      setLoading(true);
+      const query = new URLSearchParams(dateRange).toString();
+      const res = await fetch(`/api/rekapitulasi?${query}`);
       const result = await res.json();
       if (result.success) {
         const tindakanCounts = result.summary.tindakanCounts || (result.detail || []).reduce((counts, visit) => {
@@ -34,14 +76,18 @@ export default function Dashboard({ setActiveTab }) {
   };
 
   useEffect(() => {
-    fetchDashboardData();
-    const unsubscribe = realtime.subscribe(() => {
-      fetchDashboardData();
-    });
+    const refresh = () => fetchDashboardData(filterPeriod, filterValue);
+    refresh();
+    const unsubscribe = realtime.subscribe(refresh);
     return () => unsubscribe();
-  }, []);
+  }, [filterPeriod, filterValue]);
 
-  if (loading) {
+  const handlePeriodChange = (period) => {
+    setFilterPeriod(period);
+    setFilterValue(getCurrentPeriodValue(period));
+  };
+
+  if (loading && !data) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] space-y-3">
         <div className="animate-spin rounded-full h-12 w-12 border-4 border-sky-100 border-t-sky-600"></div>
@@ -217,6 +263,48 @@ export default function Dashboard({ setActiveTab }) {
         </div>
       </div>
 
+      {/* Dashboard period filter */}
+      <div className="bg-white p-5 rounded-2xl border border-sky-100 shadow-sm">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+              <CalendarDays className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-800">Filter Periode Dashboard</h3>
+              <p className="text-xs text-slate-500">Statistik dihitung berdasarkan tanggal kunjungan.</p>
+              {loading && <p className="text-xs text-sky-600 mt-1" role="status">Memperbarui rekapitulasi...</p>}
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-end gap-3 sm:gap-4">
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600 sm:w-44">
+              Periode
+              <select
+                value={filterPeriod}
+                onChange={(e) => handlePeriodChange(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none"
+              >
+                <option value="day">Hari</option>
+                <option value="month">Bulan</option>
+                <option value="year">Tahun</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600 sm:w-52">
+              {filterPeriod === 'day' ? 'Pilih tanggal' : filterPeriod === 'month' ? 'Pilih bulan' : 'Pilih tahun'}
+              <input
+                type={filterPeriod === 'day' ? 'date' : filterPeriod === 'month' ? 'month' : 'number'}
+                min={filterPeriod === 'year' ? '1900' : undefined}
+                max={filterPeriod === 'year' ? '9999' : undefined}
+                step={filterPeriod === 'year' ? '1' : undefined}
+                value={filterValue}
+                onChange={(e) => setFilterValue(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none"
+              />
+            </label>
+          </div>
+        </div>
+      </div>
+
       {/* Summary Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         
@@ -225,7 +313,7 @@ export default function Dashboard({ setActiveTab }) {
           <div>
             <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Kunjungan</p>
             <h3 className="text-3xl font-black text-slate-800 mt-1 tracking-tight">{data.totalKunjungan}</h3>
-            <span className="text-xs text-sky-600 font-semibold mt-1 inline-block bg-sky-50 px-2 py-0.5 rounded-md">Semua Pasien</span>
+            <span className="text-xs text-sky-600 font-semibold mt-1 inline-block bg-sky-50 px-2 py-0.5 rounded-md">Dalam periode terpilih</span>
           </div>
           <div className="w-13 h-13 rounded-2xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center group-hover:bg-sky-600 group-hover:text-white transition-colors duration-200 shrink-0">
             <Users className="w-6 h-6" />

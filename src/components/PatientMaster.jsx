@@ -176,14 +176,6 @@ export default function PatientMaster({ onSelectPasien }) {
                   <span className="font-bold text-slate-800">{selectedPatientForDetail.jenis_kelamin === 'L' ? 'Laki-Laki (L)' : 'Perempuan (P)'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block font-medium">Jenis Kelamin:</span>
-                  <span className="font-bold text-slate-800">{selectedPatientForDetail.jenis_kelamin === 'L' ? 'Laki-Laki (L)' : 'Perempuan (P)'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block font-medium">Tanggal Lahir & Usia:</span>
-                  <span className="font-bold text-slate-800">{selectedPatientForDetail.tanggal_lahir} ({getAge(selectedPatientForDetail.tanggal_lahir)} Tahun)</span>
-                </div>
-                <div>
                   <span className="text-slate-400 block font-medium">Tanggal Lahir & Usia:</span>
                   <span className="font-bold text-slate-800">{selectedPatientForDetail.tanggal_lahir} ({getAge(selectedPatientForDetail.tanggal_lahir)} Tahun)</span>
                 </div>
