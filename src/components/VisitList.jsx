@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Edit3, Trash2, Calendar, UserCheck, ShieldCheck, Stethoscope, CheckCircle2, X, Filter } from 'lucide-react';
+import { Search, Edit3, Trash2, Calendar, UserCheck, ShieldCheck, Stethoscope, CheckCircle2, X, Filter, AlertTriangle } from 'lucide-react';
 import { realtime } from '../utils/realtime';
 import TindakanSelector from './TindakanSelector';
 
@@ -20,6 +20,8 @@ export default function VisitList() {
   const [editingVisit, setEditingVisit] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [savingEdit, setSavingEdit] = useState(false);
+  const [visitPopup, setVisitPopup] = useState(null);
+  const [deletingVisit, setDeletingVisit] = useState(false);
 
   const fetchVisits = async () => {
     setLoading(true);
@@ -108,28 +110,70 @@ export default function VisitList() {
         setEditingVisit(null);
         fetchVisits();
         realtime.emitChange('UPDATE_KUNJUNGAN', { id: editingVisit.id });
+        setVisitPopup({
+          type: 'success',
+          title: 'Pasien Telah Diedit',
+          message: `Data kunjungan ${editForm.nama_pasien} berhasil diperbarui.`
+        });
       } else {
-        alert(data.message);
+        setVisitPopup({
+          type: 'error',
+          title: 'Data Gagal Diedit',
+          message: data.message || 'Terjadi kesalahan saat memperbarui data kunjungan.'
+        });
       }
     } catch (err) {
-      alert('Gagal memperbaiki data: ' + err.message);
+      setVisitPopup({
+        type: 'error',
+        title: 'Data Gagal Diedit',
+        message: 'Gagal memperbaiki data: ' + err.message
+      });
     } finally {
       setSavingEdit(false);
     }
   };
 
   // Delete Visit
-  const handleDeleteVisit = async (id) => {
-    if (!window.confirm('Apakah Anda yakin ingin menghapus data kunjungan ini?')) return;
+  const handleDeleteVisit = (visit) => {
+    setVisitPopup({
+      type: 'confirm-delete',
+      title: 'Konfirmasi Hapus Pasien',
+      message: `Apakah Anda yakin menghapus pasien ${visit.nama_pasien} ini?`,
+      visit
+    });
+  };
+
+  const confirmDeleteVisit = async () => {
+    const visit = visitPopup?.visit;
+    if (!visit || deletingVisit) return;
+
+    setDeletingVisit(true);
     try {
-      const res = await fetch(`/api/kunjungan/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/kunjungan/${visit.id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         fetchVisits();
-        realtime.emitChange('DELETE_KUNJUNGAN', { id });
+        realtime.emitChange('DELETE_KUNJUNGAN', { id: visit.id });
+        setVisitPopup({
+          type: 'success',
+          title: 'Pasien Telah Dihapus',
+          message: `Data kunjungan ${visit.nama_pasien} berhasil dihapus.`
+        });
+      } else {
+        setVisitPopup({
+          type: 'error',
+          title: 'Pasien Gagal Dihapus',
+          message: data.message || 'Terjadi kesalahan saat menghapus data kunjungan.'
+        });
       }
     } catch (err) {
-      alert('Gagal menghapus: ' + err.message);
+      setVisitPopup({
+        type: 'error',
+        title: 'Pasien Gagal Dihapus',
+        message: 'Gagal menghapus data kunjungan: ' + err.message
+      });
+    } finally {
+      setDeletingVisit(false);
     }
   };
 
@@ -309,7 +353,7 @@ export default function VisitList() {
                         </button>
 
                         <button
-                          onClick={() => handleDeleteVisit(v.id)}
+                          onClick={() => handleDeleteVisit(v)}
                           title="Hapus Kunjungan"
                           className="p-1.5 bg-rose-50 text-rose-600 border border-rose-200 rounded-xl hover:bg-rose-100 transition active:scale-95"
                         >
@@ -328,10 +372,11 @@ export default function VisitList() {
 
       {/* MODAL PERBAIKI DATA KUNJUNGAN (REQ-04) */}
       {editingVisit && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-7 shadow-2xl border border-sky-100 space-y-4">
+        <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/40 backdrop-blur-sm">
+          <div className="flex min-h-full items-center justify-center p-4">
+          <div className="my-auto w-full max-w-md rounded-3xl border border-sky-100 bg-white p-4 shadow-2xl sm:p-5 space-y-3">
             
-            <div className="flex items-center justify-between border-b border-sky-100 pb-3.5">
+            <div className="flex items-center justify-between border-b border-sky-100 pb-2.5">
               <div>
                 <h3 className="font-extrabold text-slate-800 text-base flex items-center space-x-2">
                   <Edit3 className="w-5 h-5 text-amber-500" />
@@ -347,7 +392,7 @@ export default function VisitList() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
+            <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Nama Pasien</label>
                 <input
@@ -355,7 +400,7 @@ export default function VisitList() {
                   value={editForm.nama_pasien || ''}
                   onChange={(e) => setEditForm({ ...editForm, nama_pasien: e.target.value })}
                   placeholder="Ketik nama lengkap pasien..."
-                  className="w-full p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none font-bold text-sky-900"
+                  className="w-full p-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none font-bold text-sky-900"
                   required
                 />
               </div>
@@ -366,7 +411,7 @@ export default function VisitList() {
                   type="date"
                   value={editForm.tanggal_kunjungan}
                   onChange={(e) => setEditForm({ ...editForm, tanggal_kunjungan: e.target.value })}
-                  className="w-full p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none"
+                  className="w-full p-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none"
                 />
               </div>
 
@@ -376,7 +421,7 @@ export default function VisitList() {
                   <select
                     value={editForm.status_pasien}
                     onChange={(e) => setEditForm({ ...editForm, status_pasien: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none font-semibold"
+                    className="w-full p-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none font-semibold"
                   >
                     <option value="Baru">Pasien Baru</option>
                     <option value="Lama">Pasien Lama</option>
@@ -388,7 +433,7 @@ export default function VisitList() {
                   <select
                     value={editForm.penjamin}
                     onChange={(e) => setEditForm({ ...editForm, penjamin: e.target.value })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none font-semibold"
+                    className="w-full p-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none font-semibold"
                   >
                     <option value="BPJS/JKN">BPJS / JKN</option>
                     <option value="Umum">Umum</option>
@@ -402,7 +447,7 @@ export default function VisitList() {
                   <select
                     value={editForm.poli_id}
                     onChange={(e) => setEditForm({ ...editForm, poli_id: Number(e.target.value), dokter_id: '' })}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none font-semibold"
+                    className="w-full p-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none font-semibold"
                   >
                     {poliList.map(p => (
                       <option key={p.id} value={p.id}>{p.nama_poli}</option>
@@ -416,7 +461,7 @@ export default function VisitList() {
                     value={editForm.dokter_id || ''}
                     onChange={(e) => setEditForm({ ...editForm, dokter_id: Number(e.target.value) })}
                     disabled={filteredEditDokter.length === 0}
-                    className="w-full p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none font-semibold disabled:bg-slate-100 disabled:cursor-not-allowed"
+                    className="w-full p-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none font-semibold disabled:bg-slate-100 disabled:cursor-not-allowed"
                   >
                     <option value="">Pilih Dokter...</option>
                     {filteredEditDokter.map(d => (
@@ -441,22 +486,22 @@ export default function VisitList() {
                   rows={2}
                   value={editForm.catatan}
                   onChange={(e) => setEditForm({ ...editForm, catatan: e.target.value })}
-                  className="w-full p-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none"
+                  className="w-full p-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none"
                 />
               </div>
 
-              <div className="flex items-center justify-end space-x-2 pt-3 border-t border-sky-100">
+              <div className="flex items-center justify-end space-x-2 pt-2 border-t border-sky-100">
                 <button
                   type="button"
                   onClick={() => setEditingVisit(null)}
-                  className="px-4 py-2.5 bg-slate-100 text-slate-700 font-bold rounded-xl hover:bg-slate-200 transition"
+                  className="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded-xl hover:bg-slate-200 transition"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={savingEdit}
-                  className="px-5 py-2.5 bg-sky-600 text-white font-extrabold rounded-xl hover:bg-sky-700 shadow-md shadow-sky-500/20 transition active:scale-95"
+                  className="px-5 py-2 bg-sky-600 text-white font-extrabold rounded-xl hover:bg-sky-700 shadow-md shadow-sky-500/20 transition active:scale-95"
                 >
                   {savingEdit ? 'Menyimpan...' : 'Simpan Perbaikan'}
                 </button>
@@ -464,6 +509,77 @@ export default function VisitList() {
             </form>
 
           </div>
+          </div>
+        </div>
+      )}
+
+      {visitPopup && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+          onClick={() => !deletingVisit && setVisitPopup(null)}
+        >
+          <div
+            role={visitPopup.type === 'confirm-delete' ? 'alertdialog' : 'dialog'}
+            aria-modal="true"
+            aria-labelledby="visit-popup-title"
+            aria-describedby="visit-popup-message"
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[calc(100vh-2rem)] w-full max-w-sm animate-[popupScaleIn_0.25s_ease-out] overflow-y-auto rounded-3xl border border-slate-100 bg-white p-6 text-center shadow-2xl sm:p-8"
+          >
+            <div className={`mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl ${
+              visitPopup.type === 'success'
+                ? 'bg-emerald-100 text-emerald-600'
+                : 'bg-rose-100 text-rose-600'
+            }`}>
+              {visitPopup.type === 'success'
+                ? <CheckCircle2 className="h-8 w-8" />
+                : <AlertTriangle className="h-8 w-8" />}
+            </div>
+            <h3 id="visit-popup-title" className="mb-2 text-lg font-black leading-tight text-slate-800">
+              {visitPopup.title}
+            </h3>
+            <p id="visit-popup-message" className="mb-6 text-sm font-medium leading-relaxed text-slate-500">
+              {visitPopup.message}
+            </p>
+            {visitPopup.type === 'confirm-delete' ? (
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setVisitPopup(null)}
+                  disabled={deletingVisit}
+                  className="flex-1 rounded-xl bg-slate-100 py-3 text-sm font-extrabold text-slate-700 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmDeleteVisit}
+                  disabled={deletingVisit}
+                  className="flex-1 rounded-xl bg-rose-600 py-3 text-sm font-extrabold text-white shadow-lg shadow-rose-500/20 transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {deletingVisit ? 'Menghapus...' : 'Ya, Hapus'}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setVisitPopup(null)}
+                className={`w-full rounded-xl py-3 text-sm font-extrabold text-white transition active:scale-[0.98] ${
+                  visitPopup.type === 'success'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-rose-600 hover:bg-rose-700'
+                }`}
+              >
+                Mengerti
+              </button>
+            )}
+          </div>
+          <style>{`
+            @keyframes popupScaleIn {
+              from { opacity: 0; transform: scale(0.92); }
+              to { opacity: 1; transform: scale(1); }
+            }
+          `}</style>
         </div>
       )}
 
